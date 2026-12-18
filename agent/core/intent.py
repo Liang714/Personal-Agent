@@ -72,8 +72,26 @@ _CJK_COUNT_CUES = (
     # Chinese
     "兩", "两", "二", "三", "四", "五", "六", "七", "八", "九", "十", "幾個", "几个",
     # Korean
-    "두 ", "두개", "두 개", "세 ", "네 ", "둘 다", "둘다", "모두", "전부", "각각", "여러",
+    # Not a bare "네 " or "세 ": "네" also means "yes", so only with a counter word.
+    "두 ", "두개", "두 개", "세 개", "세개", "네 개", "네개", "세 번", "네 번", "둘 다", "둘다",
+    "모두", "전부", "각각", "여러",
 )
+
+# Times and dates carry digits (and CJK numerals) that are not counts: "at 3pm", "12:30",
+# "2026-12-20", "3点", "3시", "十二月". They are removed before looking for a count, otherwise
+# almost every scheduling request disabled the duplicate cap.
+_TIME_DATE = re.compile(
+    r"\d{4}-\d{1,2}-\d{1,2}"
+    r"|\d{1,2}[:.]\d{2}(?:\s*[ap]\.?m\.?)?"
+    r"|\d{1,2}\s*[ap]\.?m\b\.?"
+    r"|\d{1,2}/\d{1,2}(?:/\d{2,4})?"
+    r"|\d+(?:st|nd|rd|th)\b"
+    r"|(?:\d+|[一二三四五六七八九十两兩]+)\s*[点點时時号號日月年分半]"
+    r"|\d+\s*(?:시|분|일|월|년)"
+    r"|(?:jam|pukul)\s*\d+",
+    re.IGNORECASE,
+)
+_NUMBER = re.compile(r"\d+")
 
 _LATIN_TOKEN = re.compile(r"[a-z][a-z'\-]*")
 _CJK = re.compile(r"[\u3400-\u9fff\uac00-\ud7af]")
@@ -119,9 +137,13 @@ def parse_intent(message: str, languages: tuple[str, ...] = ("en", "ms", "zh", "
                 hit_langs.add(lang)
 
     count_words = set().union(*(_COUNT_WORDS.get(lang, set()) for lang in languages))
-    count = bool(re.search(r"\d", message)) or bool(tokens & count_words)
-    if any(lang in languages for lang in ("zh", "ko")) and _CJK.search(message):
-        count = count or any(cue in message for cue in _CJK_COUNT_CUES)
+    no_times = _TIME_DATE.sub(" ", message)
+    no_time_tokens = set(_LATIN_TOKEN.findall(no_times.lower()))
+    no_time_tokens |= {part for tok in no_time_tokens if "-" in tok for part in tok.split("-")}
+    # A bare "1" is not a count above one.
+    count = any(int(n) >= 2 for n in _NUMBER.findall(no_times)) or bool(no_time_tokens & count_words)
+    if any(lang in languages for lang in ("zh", "ko")) and _CJK.search(no_times):
+        count = count or any(cue in no_times for cue in _CJK_COUNT_CUES)
 
     return Intent(actions=frozenset(actions), explicit_count=count, languages=frozenset(hit_langs))
 

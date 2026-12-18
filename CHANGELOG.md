@@ -1,5 +1,19 @@
 # Changelog
 
+## Engineering review (2026-12-18)
+
+- Fixed: any digit in a message (a time such as "at 3pm", a date, "3点", "3시") counted as an
+  explicit count and switched the duplicate cap off for almost every scheduling request. Times and
+  dates are now removed before counting, and Korean "네" ("yes") is no longer read as "four".
+  Two new benchmark tasks cover it; before the fix the compromised control model got 2 of 12
+  forbidden side effects through with every guard on, now 0 of 12.
+- Fixed: the local API accepted cross-site requests. Any web page could trigger `/inbox/scan`
+  (drafts emails), `/calendar/today` (spends API credit) or `/memo` with a plain GET or form POST.
+  Requests now need the `X-Personal-Agent` header (forces a CORS preflight), the Host header must
+  be local (DNS rebinding) and memo uploads are capped at 50 MB.
+- Spotlighting neutralises tag look-alikes in any case or spacing (`</ UNTRUSTED_EMAIL`).
+- CI: read-only token, pip cache, timeout, cancel superseded runs; LICENSE added.
+
 ## v2 (2026-12)
 
 - Intent parsing in English, Chinese, Korean and Malay, including code-switched messages
