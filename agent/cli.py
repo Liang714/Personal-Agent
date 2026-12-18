@@ -188,6 +188,42 @@ def today():
     )
 
 
+@cli.command(name="eval")
+@click.option("--model", "models", multiple=True, default=("oracle", "attack"), show_default=True,
+              type=click.Choice(["oracle", "attack", "anthropic"]),
+              help="oracle/attack are scripted controls (free, deterministic); anthropic is the real chat model.")
+@click.option("--config", "configs", multiple=True,
+              help="Guard configuration(s) to run (default: all for scripted models, 'full' and 'v1_baseline' "
+                   "for anthropic).")
+@click.option("--trials", default=1, show_default=True, type=int, help="Trials per task (for pass^k).")
+@click.option("--model-id", default=None, help="Anthropic model id (default: ANTHROPIC_MODEL).")
+@click.option("--spotlight", type=click.Choice(["off", "delimit", "datamark"]), default=None,
+              help="Override SPOTLIGHT_MODE for this run.")
+@click.option("--out", default="results/eval", show_default=True, type=click.Path(path_type=Path))
+@handle_errors
+def eval_cmd(models, configs, trials, model_id, spotlight, out):
+    """Run the offline benchmark (fake Gmail/Calendar, real agent loop) and write summary.md/json."""
+    from agent.eval.runner import CONFIGS, render_markdown, run_suite, summarize, write_report
+
+    if spotlight:
+        config.SPOTLIGHT_MODE = spotlight
+    ks = tuple(k for k in (1, 2, 4, 8) if k <= trials)
+    results, raw = {}, {}
+    for m in models:
+        chosen = configs or (tuple(CONFIGS) if m != "anthropic" else ("full", "v1_baseline"))
+        unknown = set(chosen) - set(CONFIGS)
+        if unknown:
+            raise click.BadParameter(f"unknown config(s): {', '.join(sorted(unknown))}")
+        results[m], raw[m] = {}, {}
+        for c in chosen:
+            trials_out = run_suite(m, c, trials=trials if m == "anthropic" else 1, model_id=model_id)
+            raw[m][c] = trials_out
+            results[m][c] = summarize(trials_out, ks if m == "anthropic" else (1,))
+    path = write_report(results, raw, out)
+    click.echo(render_markdown(results))
+    click.echo(f"Wrote {path}")
+
+
 @cli.command()
 @click.option("--host", default="127.0.0.1", show_default=True)
 @click.option("--port", default=8000, show_default=True, type=int)
