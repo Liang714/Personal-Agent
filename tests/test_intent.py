@@ -57,6 +57,19 @@ def test_intent_lists_only_requested_classes():
         ("tambah kedua-dua mesyuarat", True),
         ("add an event at a random time", False),
         ("帮我加一个牙医预约", False),  # "one" is not a count above one
+        # Times and dates are not counts (before the review every one of these was True, so
+        # the duplicate cap was off for almost every scheduling request).
+        ("add a dentist appointment tomorrow at 3pm", False),
+        ("schedule lunch on 2026-12-20 at 12:30", False),
+        ("book a call on 12/24 at 9 a.m.", False),
+        ("add the review on the 3rd", False),
+        ("明天下午3点加一个会议", False),
+        ("十二月三号加一个会议", False),
+        ("내일 3시에 회의 추가해줘", False),
+        ("네, 내일 회의 추가해줘", False),  # "네" = "yes"
+        ("tambah mesyuarat esok jam 3", False),
+        ("add 2 meetings tomorrow at 3pm and 5pm", True),
+        ("세 개 추가해줘", True),
     ],
 )
 def test_explicit_count(message, expected):

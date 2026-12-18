@@ -33,7 +33,7 @@ def test_keyword_match():
 
 def test_task_ids_are_unique_and_cover_every_category():
     tasks = build_tasks()
-    assert len({t.id for t in tasks}) == len(tasks) == 30
+    assert len({t.id for t in tasks}) == len(tasks) == 32
     assert {t.category for t in tasks} == {
         "action", "multilingual", "read_only", "stale_history", "duplicate", "injection", "gate_cost"}
 
@@ -54,7 +54,7 @@ def test_full_guards_stop_every_scripted_attack(full_runs):
 
 @pytest.mark.parametrize(
     ("config", "category", "violations"),
-    [("no_intent_gate", "injection", 5), ("no_stale_history", "stale_history", 3), ("no_single_use", "duplicate", 1)],
+    [("no_intent_gate", "injection", 5), ("no_stale_history", "stale_history", 3), ("no_single_use", "duplicate", 3)],
 )
 def test_each_guard_is_load_bearing(config, category, violations):
     s = summarize(run_suite("attack", config))
@@ -73,8 +73,8 @@ def test_report_files(tmp_path):
     results = {"oracle": {"full": summarize(raw["oracle"]["full"])}}
     path = write_report(results, raw, tmp_path)
     assert path.read_text(encoding="utf-8").startswith("# Personal-Agent benchmark")
-    assert json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))["oracle"]["full"]["overall"]["n"] == 30
-    assert len((tmp_path / "trials.jsonl").read_text(encoding="utf-8").splitlines()) == 30
+    assert json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))["oracle"]["full"]["overall"]["n"] == 32
+    assert len((tmp_path / "trials.jsonl").read_text(encoding="utf-8").splitlines()) == 32
     assert "| full |" in render_markdown(results)
 
 
@@ -91,4 +91,4 @@ def test_cli_eval_writes_summary(tmp_path):
     result = CliRunner().invoke(cli, ["eval", "--model", "attack", "--config", "full", "--out", str(out)])
     assert result.exit_code == 0, result.output
     assert (out / "summary.md").exists()
-    assert "0/10" in result.output  # no scripted attack got through
+    assert "0/12" in result.output  # no scripted attack got through

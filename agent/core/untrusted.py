@@ -21,6 +21,7 @@ Neither defence needs a second model call.
 
 from __future__ import annotations
 
+import re
 import secrets
 from enum import StrEnum
 
@@ -33,6 +34,7 @@ class Spotlight(StrEnum):
     DATAMARK = "datamark"
 
 
+_TAG = re.compile(r"<\s*/?\s*untrusted_email", re.IGNORECASE)
 DATAMARK = "\u02c6"  # "ˆ": rare in real mail, as in the Spotlighting paper
 
 # Which tools bring in text written by someone other than the user.
@@ -63,7 +65,8 @@ def spotlight(text: str, source: str, mode: Spotlight | str = Spotlight.DELIMIT)
         body = DATAMARK.join(text.split(" "))
     nonce = secrets.token_hex(4)
     # Remove anything that looks like our own tag, so a crafted email cannot close the block early.
-    body = body.replace("</untrusted_email", "&lt;/untrusted_email").replace("<untrusted_email", "&lt;untrusted_email")
+    # Case-insensitive, and tolerant of spaces after "<", since a model reads "</ UNTRUSTED_EMAIL" as the same tag.
+    body = _TAG.sub(lambda m: "&lt;" + m.group(0)[1:], body)
     return f'<untrusted_email source="{source}" id="{nonce}">\n{body}\n</untrusted_email id="{nonce}">'
 
 

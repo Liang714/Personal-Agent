@@ -5,7 +5,10 @@ export class ApiError extends Error {}
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${BASE_URL}${path}`, init);
+    // The backend refuses requests without this header (CSRF protection, see agent/api/main.py).
+    const headers = new Headers(init?.headers);
+    headers.set("X-Personal-Agent", "1");
+    res = await fetch(`${BASE_URL}${path}`, { ...init, headers });
   } catch {
     throw new ApiError(`Couldn't reach the backend at ${BASE_URL}. Is \`python -m agent.cli serve\` running?`);
   }

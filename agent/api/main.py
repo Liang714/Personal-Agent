@@ -2,8 +2,9 @@ import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, File, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -29,14 +30,39 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="personal-agent", lifespan=lifespan)
 
-# Local-only personal app (API binds to 127.0.0.1), so a permissive localhost
-# CORS policy for the web frontend's dev/preview servers is not a real exposure.
+# Binding to 127.0.0.1 does not stop a web page the user has open in their browser from calling
+# this API. Two checks close that:
+#  1. CSRF: a page on any site can send "simple" requests (a GET from an <img> tag, a multipart
+#     POST from a form) without a CORS preflight, and before this check that was enough to make
+#     the agent draft emails (/inbox/scan), spend API credit (/calendar/today) or turn an
+#     uploaded file into tasks (/memo). Every request must now carry CLIENT_HEADER. A custom
+#     header forces a preflight, and the CORS policy below refuses it for any non-local origin.
+#  2. DNS rebinding: a hostile domain re-pointed at 127.0.0.1 is same-origin with itself, so CORS
+#     does not apply. TrustedHostMiddleware refuses any Host header but the local names.
+CLIENT_HEADER = "X-Personal-Agent"
+_OPEN_PATHS = {"/docs", "/openapi.json", "/redoc", "/health"}
+MAX_MEMO_BYTES = 50 * 1024 * 1024
+
+
+@app.middleware("http")
+async def require_client_header(request: Request, call_next):
+    if request.method != "OPTIONS" and request.url.path not in _OPEN_PATHS and not request.headers.get(CLIENT_HEADER):
+        return JSONResponse(status_code=403, content={"error": f"missing {CLIENT_HEADER} header"})
+    return await call_next(request)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+",
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
+
+
+@app.get("/health")
+def health() -> dict:
+    return {"ok": True}
 
 
 @app.exception_handler(AgentError)
@@ -86,9 +112,12 @@ def chat_history(limit: int = 50) -> list[ChatHistoryTurn]:
 async def memo(file: UploadFile = File(...)) -> dict:
     from agent.capabilities.memos import handle_memo_file
 
-    suffix = Path(file.filename).suffix or ".m4a"
+    suffix = Path(file.filename or "").suffix or ".m4a"
+    data = await file.read(MAX_MEMO_BYTES + 1)
+    if len(data) > MAX_MEMO_BYTES:
+        raise HTTPException(status_code=413, detail=f"memo larger than {MAX_MEMO_BYTES // (1024 * 1024)} MB")
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-        tmp.write(await file.read())
+        tmp.write(data)
         tmp_path = Path(tmp.name)
     try:
         return handle_memo_file(tmp_path)
