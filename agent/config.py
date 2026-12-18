@@ -33,6 +33,10 @@ WHISPER_MODEL_SIZE = os.environ.get("WHISPER_MODEL_SIZE", "small")
 AGENT_MAX_TOOL_ITERATIONS = int(os.environ.get("AGENT_MAX_TOOL_ITERATIONS", "20"))
 INBOX_SCAN_INTERVAL_MINUTES = int(os.environ.get("INBOX_SCAN_INTERVAL_MINUTES", "30"))
 
+# How email text is marked as untrusted before any model sees it: off | delimit | datamark.
+# See agent/core/untrusted.py (Spotlighting, Hines et al. 2024).
+SPOTLIGHT_MODE = os.environ.get("SPOTLIGHT_MODE", "delimit")
+
 LOCAL_TZ = ZoneInfo(os.environ.get("LOCAL_TZ", "Asia/Tokyo"))
 
 

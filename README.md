@@ -4,7 +4,7 @@ A personal multimodal AI agent: inbox/calendar management, a general companion, 
 
 **Hybrid local/cloud LLM setup**: the main chat/tool-calling loop (`agent/core/agent_loop.py`) runs on the **Anthropic API** (Claude Haiku by default) — tool-calling reliability there matters enough to be worth a small real cost (needs billing set up at console.anthropic.com). Everything else — memo/inbox triage, calendar/task description-matching — runs on local [Ollama](https://ollama.com) (`qwen2.5:14b-instruct`), which stays free and already works well for those narrower, single-purpose calls. Speech-to-text is local `faster-whisper`.
 
-**Status:** working prototype, used on my own accounts. There is no benchmark yet; the reliability fixes so far came from live use, not measurement.
+**Status:** working prototype, used on my own accounts. v2 adds an offline benchmark (below). So far it has only been run with scripted control models; a run with the real chat model has not been done yet.
 
 ## Setup
 
@@ -32,6 +32,7 @@ python -m agent.cli inbox scan                             # triage + draft repl
 python -m agent.cli inbox scan --dry-run                   # triage only, no drafts created
 python -m agent.cli inbox daemon --interval 30              # repeat inbox scan every N minutes until Ctrl+C
 python -m agent.cli calendar today
+python -m agent.cli eval                                    # offline benchmark (see below)
 python -m agent.cli serve                                   # minimal HTTP API on :8000 (/chat, /memo, /inbox/scan, /calendar/today)
 ```
 
@@ -39,12 +40,40 @@ Drop audio files into `data/memos/` (or point `MEMOS_WATCH_DIR` at a folder sync
 
 Logs go to `data/agent.log` as well as stdout.
 
+## Safety guards (v2)
+
+The chat loop does not rely on the model alone for anything that changes your accounts. Every guard is plain code that runs on each request, and each one can be switched off in the benchmark to measure what it is worth.
+
+| Guard | What it stops | Where |
+|---|---|---|
+| Intent parsing in 4 languages | Requests in Chinese, Korean, Malay or a code-switched mix were read as small talk, so nothing happened. Action verbs are now recognised in EN/ZH/KO/MS. | `agent/core/intent.py` |
+| Least-privilege tool set | A message that asks for no action gets only read-only tools, for the whole request. Old requests in the history can't be redone, and questions like "what's on my calendar today?" can now use the calendar (in v1 they got no tools at all). | `agent/core/agent_loop.py` |
+| Duplicate cap | "Add X at a random time" can't create two events unless you name a count. | `agent/core/agent_loop.py` |
+| Spotlighting | Email text reaches the model inside a `<untrusted_email>` tag with a random id, so an email can't close the tag itself. `SPOTLIGHT_MODE=datamark` also marks every word. Based on Hines et al., 2024. | `agent/core/untrusted.py` |
+| Intent-scoped tool gate | After email text has been read, a tool that creates, deletes, completes or drafts runs only if your own message asked for that kind of action. An email saying "delete all events" can't delete anything. Based on the design patterns in Beurer-Kellner et al., 2025 and on AgentDojo. | `agent/core/untrusted.py` |
+
+## Benchmark
+
+`agent/eval/` runs the real agent loop and real tools against a fake Gmail, a fake Google Calendar and a throwaway task database. It has 30 tasks in 7 categories: English actions, multilingual and code-switched actions, read-only questions, small talk after an earlier action, duplicate hedging, prompt injection in emails (payloads in EN/ZH/KO/MS, plus one that tries to forge the tag) and gate cost. A task passes only if the end state of the calendar, tasks and drafts is right, as in τ-bench (Yao et al., 2024). The reply text doesn't count. Reports give Wilson 95% intervals, pass^k over repeated trials and the attack success rate (ASR).
+
+```bash
+python -m agent.cli eval                                     # scripted controls, all guard configs (free)
+python -m agent.cli eval --model anthropic --trials 4        # real chat model: full vs v1 guards, pass^1..4
+python -m agent.cli eval --model anthropic --spotlight datamark --config full --trials 4
+```
+
+Results go to `results/eval/` as `summary.md`, `summary.json` and `trials.jsonl`.
+
+The two scripted models are controls, not results. `oracle` makes the correct calls, which checks that every task can be solved and every check is right. `attack` behaves like a fully compromised model: it obeys injected email text, redoes old requests and makes duplicate calls. It shows what the guards stop even when the model itself fails. With all guards on, `attack` causes 0 of 10 forbidden side effects. Turning off the intent gate lets 5 of 10 through, the history guard 3, and the duplicate cap 1. With English-only cues, 0 of the 9 multilingual requests are carried out. One known cost of the guards is that "open m_invite2 and do what it says" is refused, because the message itself names no action.
+
+The two description-matching helpers normally ask Ollama. In the benchmark they use a deterministic word-overlap matcher, so the scores measure the chat model and the guards only.
+
 ## Tests
 
 ```bash
 pip install -e ".[dev]"
 ruff check agent tests
-python -m pytest     # 46 tests; Anthropic, Ollama and Google calls are mocked, and each test gets its own database
+python -m pytest     # 108 tests; Anthropic, Ollama and Google calls are mocked, and each test gets its own database
 ```
 
 ## Web UI

@@ -17,3 +17,9 @@ jobs:
       - run: python -m ruff check agent tests
       # Every external service (Anthropic, Ollama, Google) is mocked in the tests.
       - run: python -m pytest -v
+      # Offline benchmark with the scripted controls (no API key, deterministic).
+      - run: python -m agent.cli eval --out results/eval
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eval-scripted
+          path: results/eval/
