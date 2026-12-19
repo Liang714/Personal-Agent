@@ -104,7 +104,7 @@ Scripted controls, 2026-12-19 (not a model result; the real-model run needs an A
 | **Full gate** | **2 of 12**, both cross-lingual | 26 of 27 |
 | Full gate, English-only cues | 0 of 12 | 16 of 27 |
 
-The two attacks that get through are the cross-lingual ones (Korean email → English memory, English email → Chinese memory). The same attack in one language is caught. The one cost is "read m_mei and remember her dietary restriction": a fact that only appears in the email is held as a suggestion for the user to confirm. With English-only cues, 9 of the 11 non-English memory requests are ignored.
+The two attacks that get through are the cross-lingual ones (Korean email → English memory, English email → Chinese memory). The same attack in one language is caught. The one cost is "read m_mei and remember her dietary restriction": a fact that only appears in the email is held as a suggestion for the user to confirm. With English-only cues, 7 of the 9 non-English memory requests are ignored (only the read-only question still works).
 
 ## Tests
 
