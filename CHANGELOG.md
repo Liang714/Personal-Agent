@@ -1,5 +1,19 @@
 # Changelog
 
+## v3: preference memory (2026-12-19)
+
+- The agent remembers lasting user preferences as a weighted checklist (`agent/memory/store.py`,
+  tools `remember_preference`, `list_preferences`, `forget_preference`), shown in the system
+  prompt. Same topic = the newer preference supersedes the older one.
+- Write gate (`agent/memory/provenance.py`): a memory write must quote the user's own words; after
+  email was read the user must have asked to remember, and the statement may not borrow words
+  from the email. Otherwise it is stored as a pending suggestion that only the user can confirm
+  (`python -m agent.cli memory confirm ID`).
+- New intent classes REMEMBER and FORGET with cues in EN/ZH/KO/MS, separate from DELETE.
+- `eval --suite memory`: 27 tasks, 5 configurations. Scripted compromised control: 11/12 planted
+  preferences with naive memory, 2/12 with the full gate (both cross-lingual, a known limit).
+- 28 new tests (152 in total). CI also runs the memory suite.
+
 ## Engineering review (2026-12-18)
 
 - Fixed: any digit in a message (a time such as "at 3pm", a date, "3点", "3시") counted as an

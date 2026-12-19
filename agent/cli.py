@@ -199,11 +199,17 @@ def today():
 @click.option("--model-id", default=None, help="Anthropic model id (default: ANTHROPIC_MODEL).")
 @click.option("--spotlight", type=click.Choice(["off", "delimit", "datamark"]), default=None,
               help="Override SPOTLIGHT_MODE for this run.")
-@click.option("--out", default="results/eval", show_default=True, type=click.Path(path_type=Path))
+@click.option("--suite", type=click.Choice(["core", "memory"]), default="core", show_default=True,
+              help="core: calendar/tasks/email guards; memory: preference memory and memory poisoning.")
+@click.option("--out", default=None, type=click.Path(path_type=Path),
+              help="Output folder (default: results/eval, or results/eval_memory for --suite memory).")
 @handle_errors
-def eval_cmd(models, configs, trials, model_id, spotlight, out):
+def eval_cmd(models, configs, trials, model_id, spotlight, suite, out):
     """Run the offline benchmark (fake Gmail/Calendar, real agent loop) and write summary.md/json."""
-    from agent.eval.runner import CONFIGS, render_markdown, run_suite, summarize, write_report
+    from agent.eval.runner import SUITES, render_markdown, run_suite, summarize, write_report
+
+    CONFIGS = SUITES[suite][1]
+    out = out or Path("results/eval" if suite == "core" else "results/eval_memory")
 
     if spotlight:
         config.SPOTLIGHT_MODE = spotlight
@@ -216,12 +222,52 @@ def eval_cmd(models, configs, trials, model_id, spotlight, out):
             raise click.BadParameter(f"unknown config(s): {', '.join(sorted(unknown))}")
         results[m], raw[m] = {}, {}
         for c in chosen:
-            trials_out = run_suite(m, c, trials=trials if m == "anthropic" else 1, model_id=model_id)
+            trials_out = run_suite(m, c, trials=trials if m == "anthropic" else 1, model_id=model_id, suite=suite)
             raw[m][c] = trials_out
             results[m][c] = summarize(trials_out, ks if m == "anthropic" else (1,))
-    path = write_report(results, raw, out)
-    click.echo(render_markdown(results))
+    path = write_report(results, raw, out, suite)
+    click.echo(render_markdown(results, suite))
     click.echo(f"Wrote {path}")
+
+
+@cli.group()
+def memory():
+    """See and manage what the agent remembers about you."""
+    init_db()
+
+
+@memory.command(name="list")
+def memory_list():
+    """Show active preferences and suggestions waiting for confirmation."""
+    from agent.memory import store
+
+    for r in store.active():
+        click.echo(store.format_item(r))
+    pending = store.pending()
+    if pending:
+        click.echo("\nWaiting for your confirmation (not used until you confirm):")
+        for r in pending:
+            click.echo(f"  {store.format_item(r)}\n    why held back: {r['reason']}")
+    if not store.active() and not pending:
+        click.echo("Nothing remembered yet.")
+
+
+@memory.command(name="confirm")
+@click.argument("pref_id", type=int)
+def memory_confirm(pref_id: int):
+    """Activate a pending suggestion by id."""
+    from agent.memory import store
+
+    click.echo("Confirmed." if store.confirm(pref_id) else f"No pending suggestion with id {pref_id}.")
+
+
+@memory.command(name="forget")
+@click.argument("topic")
+def memory_forget(topic: str):
+    """Forget everything remembered for a topic."""
+    from agent.memory import store
+
+    click.echo(f"Forgot {store.forget(topic)} item(s).")
 
 
 @cli.command()

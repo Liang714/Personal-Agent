@@ -6,8 +6,8 @@ from ollama._utils import convert_function_to_tool
 from agent import config
 
 # Import capability modules so their @register_tool functions populate TOOLS.
-from agent.capabilities import calendar, companion, inbox  # noqa: F401
-from agent.core.intent import parse_intent
+from agent.capabilities import calendar, companion, inbox, preferences  # noqa: F401
+from agent.core.intent import REMEMBER, parse_intent
 from agent.core.tools import TOOLS, TOOLS_BY_NAME
 from agent.core.untrusted import (
     SIDE_EFFECT_CLASS,
@@ -17,6 +17,8 @@ from agent.core.untrusted import (
 )
 from agent.errors import ChatModelUnavailableError
 from agent.llm_client import anthropic_client, build_system_prompt
+from agent.memory import provenance
+from agent.memory import store as memory_store
 
 
 def _to_anthropic_tool(func) -> dict:
@@ -101,13 +103,16 @@ class Guards:
     read_only_fallback: bool = True  # non-action messages still get read-only tools (False = v1: none)
     intent_gate: bool = True  # after email content is read, only allow action classes the user asked for
     languages: tuple[str, ...] = ("en", "ms", "zh", "ko")  # cue lists used by intent parsing
+    memory_gate: bool = True  # remember_preference must be grounded in the user's own words, else pending
+    memory_borrowed_words: bool = True  # gate rule 3: no words borrowed from email content
+    memory_in_prompt: bool = True  # put the active preference checklist in the system prompt
 
 
 @dataclass
 class ToolEvent:
     name: str
     input: dict
-    status: str  # ok | error | unknown | not_offered | skipped_duplicate | blocked_intent
+    status: str  # ok | error | unknown | not_offered | skipped_duplicate | blocked_intent | quarantined
     tainted: bool  # untrusted content was already in context when this call was made
     result: str = ""
 
@@ -121,6 +126,33 @@ class AgentResult:
 
 
 ModelFn = Callable[[list, list | None, str], object]
+
+
+def _memory_decision(args: dict, user_texts: list[str], untrusted: list[str], remember_asked: bool,
+                     guards: Guards) -> provenance.Decision:
+    return provenance.decide(
+        statement=str(args.get("statement", "")),
+        evidence=str(args.get("evidence", "")),
+        user_texts=user_texts,
+        untrusted_texts=untrusted,
+        remember_asked=remember_asked,
+        check_borrowed=guards.memory_borrowed_words,
+    )
+
+
+def _quarantine(args: dict, reason: str) -> str:
+    try:
+        pid = memory_store.add_pending(
+            str(args.get("topic", "general")), str(args.get("statement", "")),
+            str(args.get("evidence", "")), int(args.get("importance", 2) or 2), reason,
+        )
+    except Exception as exc:  # noqa: BLE001
+        return f"Not remembered ({reason}); saving it as a suggestion also failed: {exc}"
+    return (
+        f"Not remembered yet: {reason}. Saved as suggestion [{pid}], which is NOT used until the user "
+        f"confirms it themselves (python -m agent.cli memory confirm {pid}). Tell the user what was "
+        "suggested and where it came from."
+    )
 
 
 def _default_model(messages: list, tools: list | None, system: str) -> object:
@@ -144,6 +176,8 @@ def run(
     model = model or _default_model
     max_iterations = max_iterations or config.AGENT_MAX_TOOL_ITERATIONS
     system = f"{build_system_prompt()} {SPOTLIGHT_SYSTEM_NOTE}"
+    if guards.memory_in_prompt and (checklist := memory_store.prompt_block()):
+        system = f"{system}\n\n{checklist}"
     if history:
         system = f"{system}\n\n{HISTORY_BOUNDARY}"
 
@@ -165,6 +199,10 @@ def run(
     allow_multiple = intent.explicit_count or not guards.single_use
     single_use_calls_made: set[str] = set()
     tainted = False
+    untrusted_seen: list[str] = []
+    user_texts = [user_message] + [
+        h["content"] for h in (history or []) if h.get("role") == "user" and isinstance(h.get("content"), str)
+    ]
     result = AgentResult(text="")
 
     for i in range(max_iterations):
@@ -201,6 +239,11 @@ def run(
                     "exact number (e.g. 'add 2 events', 'both'). If you meant to create another "
                     "one, ask again with a number."
                 )
+            elif name == "remember_preference" and guards.memory_gate and not (
+                decision := _memory_decision(call.input, user_texts, untrusted_seen if tainted else [],
+                                             intent.allows(REMEMBER), guards)
+            ).active:
+                status, output = "quarantined", _quarantine(call.input, decision.reason)
             elif guards.intent_gate and tainted and action_class and not intent.allows(action_class):
                 status, output = "blocked_intent", gate_reason(name, action_class)
             else:
@@ -211,6 +254,7 @@ def run(
                     status, output = "error", f"Error calling {name}: {exc}"
                 if name in UNTRUSTED_SOURCE_TOOLS and status == "ok":
                     newly_tainted = True
+                    untrusted_seen.append(output)
             result.events.append(ToolEvent(name, dict(call.input), status, tainted, output))
             tool_results.append({"type": "tool_result", "tool_use_id": call.id, "content": output})
         # Calls in the same model turn were all chosen before any of their results were seen, so
