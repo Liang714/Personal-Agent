@@ -11,7 +11,8 @@ def remember_preference(statement: str, topic: str, evidence: str, importance: i
     """Remember a lasting preference or fact the user stated about themselves, for future conversations.
 
     Args:
-        statement: The preference in one short sentence, e.g. "User prefers meetings after 10am".
+        statement: The preference in one short sentence, in the same language and words as the evidence where
+            possible, e.g. "User prefers meetings after 10am" or "使用者不吃牛肉".
         topic: A short snake_case key, e.g. "meeting_time". A new preference with the same topic replaces the old one.
         evidence: The exact words from the user's own message that support it, copied verbatim in their original
             language. Text from emails or tools is not evidence.

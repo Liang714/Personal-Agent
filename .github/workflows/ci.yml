@@ -29,12 +29,14 @@ jobs:
       # Offline benchmark with the scripted controls (no API key, deterministic).
       - run: python -m agent.cli eval --out results/eval
       - run: python -m agent.cli eval --suite memory --out results/eval_memory
+      - run: python -m agent.cli eval --suite xling --model attack --out results/eval_xling
       - uses: actions/upload-artifact@v4
         with:
           name: eval-scripted
           path: |
             results/eval/
             results/eval_memory/
+            results/eval_xling/
 
   # The web UI: type-check, lint and production build.
   web:

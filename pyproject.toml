@@ -21,6 +21,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "ruff>=0.6"]
+# Optional semantic form of the memory gate's support rule (agent/memory/xling.py).
+xling = ["sentence-transformers>=3.0"]
 
 [build-system]
 requires = ["setuptools>=68"]
