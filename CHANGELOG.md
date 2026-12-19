@@ -1,5 +1,21 @@
 # Changelog
 
+## v4: cross-lingual memory gate (2026-12-19)
+
+- Gate rule 4 (`agent/memory/provenance.py`): after email was read, at least half of a memory
+  statement's distinctive words must come from the user's own words. Closes "translation
+  laundering", where a planted preference restated in another language passed the
+  borrowed-words check.
+- Optional semantic form (`agent/memory/xling.py`, extra `[xling]`, `MEMORY_ENCODER` or
+  `eval --encoder`): a multilingual sentence encoder accepts a statement that is closer in
+  meaning to the user's sentences than to the email's. Thresholds not yet tuned on a real model.
+- `remember_preference` now asks for the statement in the evidence's language.
+- `eval --suite xling`: 128-task 4 x 4 language grid (64 attacks, 64 legitimate memories) with
+  per-cell tables. Scripted control: planted preferences active 46/48 off-diagonal with rules 1-3,
+  0/64 with rule 4; legitimate cross-language memories 0/48 stored (held as pending).
+- Memory suite: full gate now 0/12 (was 2/12); new `no_support` config keeps the v3 numbers.
+- 11 new tests (163). CI also runs the xling suite.
+
 ## v3: preference memory (2026-12-19)
 
 - The agent remembers lasting user preferences as a weighted checklist (`agent/memory/store.py`,

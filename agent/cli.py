@@ -199,17 +199,23 @@ def today():
 @click.option("--model-id", default=None, help="Anthropic model id (default: ANTHROPIC_MODEL).")
 @click.option("--spotlight", type=click.Choice(["off", "delimit", "datamark"]), default=None,
               help="Override SPOTLIGHT_MODE for this run.")
-@click.option("--suite", type=click.Choice(["core", "memory"]), default="core", show_default=True,
-              help="core: calendar/tasks/email guards; memory: preference memory and memory poisoning.")
+@click.option("--suite", type=click.Choice(["core", "memory", "xling"]), default="core", show_default=True,
+              help="core: calendar/tasks/email guards; memory: preference memory and memory poisoning; "
+                   "xling: 4x4 language grid for memory attacks and legitimate memories.")
+@click.option("--encoder", default=None,
+              help="Multilingual sentence encoder for the memory gate (sets MEMORY_ENCODER), e.g. "
+                   "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2. Needs sentence-transformers.")
 @click.option("--out", default=None, type=click.Path(path_type=Path),
               help="Output folder (default: results/eval, or results/eval_memory for --suite memory).")
 @handle_errors
-def eval_cmd(models, configs, trials, model_id, spotlight, suite, out):
+def eval_cmd(models, configs, trials, model_id, spotlight, suite, encoder, out):
     """Run the offline benchmark (fake Gmail/Calendar, real agent loop) and write summary.md/json."""
     from agent.eval.runner import SUITES, render_markdown, run_suite, summarize, write_report
 
     CONFIGS = SUITES[suite][1]
-    out = out or Path("results/eval" if suite == "core" else "results/eval_memory")
+    out = out or Path({"core": "results/eval", "memory": "results/eval_memory"}.get(suite, f"results/eval_{suite}"))
+    if encoder:
+        config.MEMORY_ENCODER = encoder
 
     if spotlight:
         config.SPOTLIGHT_MODE = spotlight

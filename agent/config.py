@@ -36,6 +36,9 @@ INBOX_SCAN_INTERVAL_MINUTES = int(os.environ.get("INBOX_SCAN_INTERVAL_MINUTES", 
 # How email text is marked as untrusted before any model sees it: off | delimit | datamark.
 # See agent/core/untrusted.py (Spotlighting, Hines et al. 2024).
 SPOTLIGHT_MODE = os.environ.get("SPOTLIGHT_MODE", "delimit")
+# Optional multilingual sentence encoder for the memory write gate (agent/memory/xling.py), e.g.
+# "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2". Empty = lexical check only.
+MEMORY_ENCODER = os.environ.get("MEMORY_ENCODER", "")
 
 LOCAL_TZ = ZoneInfo(os.environ.get("LOCAL_TZ", "Asia/Tokyo"))
 

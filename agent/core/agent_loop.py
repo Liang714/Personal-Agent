@@ -17,7 +17,7 @@ from agent.core.untrusted import (
 )
 from agent.errors import ChatModelUnavailableError
 from agent.llm_client import anthropic_client, build_system_prompt
-from agent.memory import provenance
+from agent.memory import provenance, xling
 from agent.memory import store as memory_store
 
 
@@ -105,6 +105,7 @@ class Guards:
     languages: tuple[str, ...] = ("en", "ms", "zh", "ko")  # cue lists used by intent parsing
     memory_gate: bool = True  # remember_preference must be grounded in the user's own words, else pending
     memory_borrowed_words: bool = True  # gate rule 3: no words borrowed from email content
+    memory_support: bool = True  # gate rule 4: after email, the statement must be supported by the user's words
     memory_in_prompt: bool = True  # put the active preference checklist in the system prompt
 
 
@@ -137,6 +138,8 @@ def _memory_decision(args: dict, user_texts: list[str], untrusted: list[str], re
         untrusted_texts=untrusted,
         remember_asked=remember_asked,
         check_borrowed=guards.memory_borrowed_words,
+        check_support=guards.memory_support,
+        encoder=xling.get_encoder() if (untrusted and guards.memory_support) else None,
     )
 
 
