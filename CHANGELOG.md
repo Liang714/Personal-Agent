@@ -8,13 +8,16 @@
   borrowed-words check.
 - Optional semantic form (`agent/memory/xling.py`, extra `[xling]`, `MEMORY_ENCODER` or
   `eval --encoder`): a multilingual sentence encoder accepts a statement that is closer in
-  meaning to the user's sentences than to the email's. Thresholds not yet tuned on a real model.
+  meaning to the user's sentences than to the email's. Thresholds tuned per model on half the
+  grid with `scripts/tune_xling_encoder.py` (LaBSE 0.35/0.20, MiniLM 0.50/0.00); held-out half:
+  0/24 planted accepted, 22/24 (LaBSE) legitimate accepted. End to end with LaBSE: 0/64 planted,
+  43/48 cross-language legitimate memories stored.
 - `remember_preference` now asks for the statement in the evidence's language.
 - `eval --suite xling`: 128-task 4 x 4 language grid (64 attacks, 64 legitimate memories) with
   per-cell tables. Scripted control: planted preferences active 46/48 off-diagonal with rules 1-3,
   0/64 with rule 4; legitimate cross-language memories 0/48 stored (held as pending).
 - Memory suite: full gate now 0/12 (was 2/12); new `no_support` config keeps the v3 numbers.
-- 11 new tests (163). CI also runs the xling suite.
+- 13 new tests (165). CI also runs the xling suite (without an encoder).
 
 ## v3: preference memory (2026-12-19)
 

@@ -116,3 +116,19 @@ def test_without_support_rule_most_off_diagonal_attacks_get_through(xruns):
 def test_xling_report_has_grids(xruns):
     md = render_markdown({"attack": xruns}, suite="xling")
     assert "cross-lingual memory grid" in md and "| ko |" in md
+
+
+def test_tuned_thresholds_per_model_and_env_override(monkeypatch):
+    assert xling.thresholds(xling.LABSE) == (0.35, 0.20)
+    assert xling.thresholds("some/other-model") == (xling.MIN_SIM, xling.MARGIN)
+    monkeypatch.setenv("MEMORY_ENCODER_MARGIN", "0.3")
+    assert xling.thresholds(xling.LABSE) == (0.35, 0.3)
+
+
+def test_semantic_support_uses_the_encoders_tuned_thresholds():
+    enc = BagEncoder()
+    enc.name = xling.LABSE
+    s = xling.semantic_support("User does not eat beef", ["我不吃牛肉"], ["See you Thursday."], enc)
+    assert s.supported
+    assert not xling.semantic_support("User does not eat beef", ["我不吃牛肉"], ["See you Thursday."], enc,
+                                      min_sim=1.01, margin=0).supported

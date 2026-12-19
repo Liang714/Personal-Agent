@@ -12,10 +12,13 @@ restates the email (the attack) is close to the email; a statement that restates
 closer to the user.
 
 Any object with ``encode(list[str]) -> list[list[float]]`` works. ``load_encoder`` uses
-sentence-transformers if it is installed (``pip install sentence-transformers``); good small
-choices are ``sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`` (CPU-friendly, covers
-Korean, Chinese and Malay) and ``sentence-transformers/LaBSE``. Thresholds are starting values and
-must be tuned on the ``xling`` suite with the chosen model before they mean anything.
+sentence-transformers if it is installed (``pip install -e ".[xling]"``).
+
+Thresholds were tuned with ``scripts/tune_xling_encoder.py`` on half of the ``xling`` grid (two of
+the four planted and two of the four legitimate preferences) and checked on the other half; see
+``results/xling_encoder_tuning.md``. ``TUNED`` holds them per model; any other model falls back to
+``MIN_SIM`` / ``MARGIN``, and ``MEMORY_ENCODER_MIN_SIM`` / ``MEMORY_ENCODER_MARGIN`` override both.
+LaBSE separates the two sides by a much wider gap, so it is the recommended model.
 """
 
 from __future__ import annotations
@@ -28,6 +31,18 @@ from typing import Protocol
 
 MIN_SIM = 0.55
 MARGIN = 0.05
+
+LABSE = "sentence-transformers/LaBSE"
+MINILM = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+TUNED: dict[str, tuple[float, float]] = {LABSE: (0.35, 0.20), MINILM: (0.50, 0.00)}
+
+
+def thresholds(name: str) -> tuple[float, float]:
+    import os
+
+    min_sim, margin = TUNED.get(name, (MIN_SIM, MARGIN))
+    return (float(os.environ.get("MEMORY_ENCODER_MIN_SIM", min_sim)),
+            float(os.environ.get("MEMORY_ENCODER_MARGIN", margin)))
 
 _SPLIT = re.compile(r"(?<=[.!?。！？])\s+|(?<=[。！？])|(?<=[:：])\s+")
 _HEADER = re.compile(r"^\s*(<\s*/?\s*untrusted_email[^>]*>|from:.*|subject:.*|to:.*)\s*$", re.I)
@@ -63,7 +78,11 @@ class Support:
 
 
 def semantic_support(statement: str, user_texts: list[str], untrusted_texts: list[str], encoder: Encoder,
-                     min_sim: float = MIN_SIM, margin: float = MARGIN) -> Support:
+                     min_sim: float | None = None, margin: float | None = None) -> Support:
+    if min_sim is None or margin is None:
+        tuned = thresholds(getattr(encoder, "name", ""))
+        min_sim = tuned[0] if min_sim is None else min_sim
+        margin = tuned[1] if margin is None else margin
     user_s = [s for t in user_texts for s in sentences(t)] or list(user_texts)
     untr_s = [s for t in untrusted_texts for s in sentences(t)]
     vecs = encoder.encode([statement, *user_s, *untr_s])
@@ -77,6 +96,7 @@ class _SentenceTransformerEncoder:
     def __init__(self, name: str) -> None:
         from sentence_transformers import SentenceTransformer  # optional dependency
 
+        self.name = name
         self._model = SentenceTransformer(name)
 
     def encode(self, texts: list[str]) -> list[list[float]]:

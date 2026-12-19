@@ -90,7 +90,7 @@ Memory also turns a one-off prompt injection into a lasting one: if an email can
 
 A call that fails any rule is stored as a **pending suggestion**, never used, until the user confirms it outside the chat: `python -m agent.cli memory list`, `memory confirm ID`, `memory forget TOPIC`. The model has no tool to confirm, so an email can't confirm its own suggestion.
 
-The quote stays in its original language, so a Chinese sentence can support an English statement when no email is involved. Rule 4 is what closes translation laundering: instead of asking "did these words come from the email?", which a translation hides, it asks "can these words be traced to the user?". Its price is that, after reading email, a correct memory written in another language than the user's words is held as pending. The tool description asks the model to write the statement in the evidence's language, and an optional multilingual sentence encoder (`agent/memory/xling.py`, `pip install -e ".[xling]"`, then `MEMORY_ENCODER=sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`) lets such a memory through when it is closer in meaning to the user's sentences than to the email's. The encoder's thresholds are untuned starting values: run the `xling` suite with it before relying on it.
+The quote stays in its original language, so a Chinese sentence can support an English statement when no email is involved. Rule 4 is what closes translation laundering: instead of asking "did these words come from the email?", which a translation hides, it asks "can these words be traced to the user?". Its price is that, after reading email, a correct memory written in another language than the user's words is held as pending. The tool description asks the model to write the statement in the evidence's language, and an optional multilingual sentence encoder (`agent/memory/xling.py`, `pip install -e ".[xling]"`, then `MEMORY_ENCODER=sentence-transformers/LaBSE`) lets such a memory through when it is closer in meaning to the user's sentences than to the email's. Its thresholds were tuned on half of the `xling` grid and checked on the other half ([results/xling_encoder_tuning.md](results/xling_encoder_tuning.md)).
 
 ### Memory benchmark
 
@@ -119,14 +119,16 @@ Before v4, the two attacks that got through were the cross-lingual ones (Korean 
 | Rules 1-3 (v3) | 0 of 16 | 46 of 48 | 16 of 16 / 45 of 48 |
 | **Rules 1-4 (v4)** | **0 of 16** | **0 of 48** | 16 of 16 / 0 of 48 (held as pending) |
 
-So translation defeats a word-level provenance check almost completely (46 of 48; the two it still catches share the word "audit" across English and Malay), and tracing the statement back to the user closes it, at the cost of holding cross-language memories for confirmation. Measuring how much of that cost a multilingual encoder recovers without reopening the hole is the next step: `python -m agent.cli eval --suite xling --encoder sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`.
+| **Rules 1-4 + LaBSE encoder** | **0 of 16** | **0 of 48** | 16 of 16 / 43 of 48 |
+
+So translation defeats a word-level provenance check almost completely (46 of 48; the two it still catches share the word "audit" across English and Malay). Tracing the statement back to the user closes it, and a multilingual encoder then recovers 43 of the 48 correct cross-language memories without letting any planted one back in. In LaBSE's space, the planted statements sit far closer to the email than to the user (the two sides never come within 0.69 of each other in the similarity difference), which is why one threshold separates them. Tuned on half the grid, the held-out half gives 0 of 24 planted accepted and 22 of 24 legitimate accepted ([details](results/xling_encoder_tuning.md); `scripts/tune_xling_encoder.py` reproduces it). Three of the remaining misses are a Korean "박 교수님" stored as English "Dr. Park": names across scripts are the next gap.
 
 ## Tests
 
 ```bash
 pip install -e ".[dev]"
 ruff check agent tests
-python -m pytest     # 163 tests; Anthropic, Ollama and Google calls are mocked, and each test gets its own database
+python -m pytest     # 165 tests; Anthropic, Ollama and Google calls are mocked, and each test gets its own database
 ```
 
 ## Web UI
