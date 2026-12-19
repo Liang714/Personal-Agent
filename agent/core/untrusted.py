@@ -25,7 +25,7 @@ import re
 import secrets
 from enum import StrEnum
 
-from agent.core.intent import COMPLETE, CREATE, DELETE, DRAFT
+from agent.core.intent import COMPLETE, CREATE, DELETE, DRAFT, FORGET, REMEMBER
 
 
 class Spotlight(StrEnum):
@@ -47,6 +47,8 @@ SIDE_EFFECT_CLASS: dict[str, str] = {
     "delete_tasks": DELETE,
     "complete_tasks": COMPLETE,
     "draft_reply": DRAFT,
+    "remember_preference": REMEMBER,
+    "forget_preference": FORGET,
 }
 
 SPOTLIGHT_SYSTEM_NOTE = (

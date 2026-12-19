@@ -28,10 +28,13 @@ jobs:
       - run: python -m pytest -v
       # Offline benchmark with the scripted controls (no API key, deterministic).
       - run: python -m agent.cli eval --out results/eval
+      - run: python -m agent.cli eval --suite memory --out results/eval_memory
       - uses: actions/upload-artifact@v4
         with:
           name: eval-scripted
-          path: results/eval/
+          path: |
+            results/eval/
+            results/eval_memory/
 
   # The web UI: type-check, lint and production build.
   web:

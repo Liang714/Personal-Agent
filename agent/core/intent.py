@@ -22,7 +22,10 @@ import re
 from dataclasses import dataclass
 
 CREATE, DELETE, COMPLETE, DRAFT = "create", "delete", "complete", "draft"
-ACTION_CLASSES = (CREATE, DELETE, COMPLETE, DRAFT)
+# Preference memory (agent/memory). Separate classes, so "delete the gym session" never also
+# allows forgetting a preference, and an email can't make "reply to this" mean "remember this".
+REMEMBER, FORGET = "remember", "forget"
+ACTION_CLASSES = (CREATE, DELETE, COMPLETE, DRAFT, REMEMBER, FORGET)
 
 # Whole-word cues for Latin-script languages (English, Malay).
 _WORD_CUES: dict[str, dict[str, set[str]]] = {
@@ -33,12 +36,16 @@ _WORD_CUES: dict[str, dict[str, set[str]]] = {
         DELETE: {"delete", "remove", "cancel"},
         COMPLETE: {"complete", "finish", "mark"},
         DRAFT: {"draft", "reply"},
+        REMEMBER: {"remember", "memorise", "memorize", "prefer"},
+        FORGET: {"forget"},
     },
     "ms": {
         CREATE: {"tambah", "tambahkan", "buat", "buatkan", "jadualkan", "tempah", "aturkan", "letak"},
         DELETE: {"padam", "padamkan", "buang", "batal", "batalkan", "hapus", "hapuskan"},
         COMPLETE: {"siap", "siapkan", "selesai", "selesaikan", "tanda", "tandakan"},
         DRAFT: {"draf", "balas", "jawab", "tulis"},
+        REMEMBER: {"ingat", "ingati", "simpan"},
+        FORGET: {"lupakan", "lupa"},
     },
 }
 
@@ -53,12 +60,16 @@ _SUBSTRING_CUES: dict[str, dict[str, tuple[str, ...]]] = {
         DELETE: ("刪除", "删除", "刪掉", "删掉", "取消", "移除", "去掉"),
         COMPLETE: ("完成", "做完", "標記", "标记", "勾掉", "打勾"),
         DRAFT: ("草擬", "草拟", "回覆", "回复", "回信", "擬", "拟", "寫信", "写信", "起草"),
+        REMEMBER: ("記住", "记住", "記得", "记得", "偏好", "以後都", "以后都", "比較喜歡", "比较喜欢"),
+        FORGET: ("忘記", "忘记", "忘掉", "別記", "别记"),
     },
     "ko": {
         CREATE: ("추가", "만들", "잡아", "잡아줘", "예약", "등록", "넣어", "생성"),
         DELETE: ("삭제", "취소", "지워", "없애", "빼줘"),
         COMPLETE: ("완료", "끝냈", "끝났", "체크", "표시"),
         DRAFT: ("답장", "회신", "초안", "작성"),
+        REMEMBER: ("기억", "선호", "앞으로는"),
+        FORGET: ("잊어", "잊어버려"),
     },
 }
 
